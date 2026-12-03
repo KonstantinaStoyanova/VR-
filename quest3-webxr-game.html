@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Quest 3 WebXR Lab & Arcade</title>
+  <style>
+    :root {
+      --bg: #070b18;
+      --card: rgba(15, 23, 46, 0.86);
+      --border: rgba(96, 165, 250, 0.35);
+      --accent: #38bdf8;
+      --accent-2: #a855f7;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+    #overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px;
+    }
+    .panel {
+      pointer-events: auto;
+      background: var(--card);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 20px;
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);
+    }
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 0.3px;
+      background: linear-gradient(90deg, #38bdf8, #a855f7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .xr-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 11px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #fff;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+    }
+    button:hover:not(:disabled) { transform: translateY(-1px); }
+    button:active:not(:disabled) { transform: translateY(0); }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-vr {
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      box-shadow: 0 6px 20px rgba(59, 130, 246, 0.35);
+    }
+    .btn-ar {
+      background: linear-gradient(135deg, #059669, #0891b2);
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.3);
+    }
+    .btn-sec {
+      background: rgba(51, 65, 85, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+    }
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      max-width: 980px;
+    }
+    .cap-list {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: #cbd5e1;
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .badge.ok { border-color: rgba(52, 211, 153, 0.5); color: var(--ok); }
+    .badge.warn { border-color: rgba(251, 191, 36, 0.5); color: var(--warn); }
+    #desktop-hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    #crosshair {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      margin: -5px 0 0 -5px;
+      border-radius: 50%;
+      border: 2px solid rgba(56, 189, 248, 0.85);
+      pointer-events: none;
+      z-index: 5;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="crosshair" title="Desktop мерник"></div>
+
+  <div id="overlay">
+    <div class="panel top-bar">
+      <div class="brand">
+        <h1>Quest 3 WebXR Lab & Arcade</h1>
+        <p id="status-text">Проверка на WebXR поддръжката...</p>
+      </div>
+      <div class="xr-buttons">
+        <button id="btn-vr" class="btn-vr" disabled>🥽 Влез във VR (immersive-vr)</button>
+        <button id="btn-ar" class="btn-ar" disabled>👁️ Mixed Reality / Passthrough (immersive-ar)</button>
+        <button id="btn-reset-desktop" class="btn-sec">🔄 Рестарт (Desktop тест)</button>
+      </div>
+    </div>
+
+    <div class="bottom-grid">
+      <div class="panel">
+        <strong>🔍 Възможности за тестване на Quest 3</strong>
+        <div class="badge-row" id="cap-badges">
+          <span class="badge" id="b-ctx">Context: ...</span>
+          <span class="badge" id="b-vr">VR: ...</span>
+          <span class="badge" id="b-ar">Passthrough AR: ...</span>
+        </div>
+        <ul class="cap-list">
+          <li><b>Trigger (показалец):</b> Стрелба по цели / натискане на 3D бутоните вляво.</li>
+          <li><b>Grip (среден пръст):</b> Хващане, привличане и хвърляне на физични кубчета.</li>
+          <li><b>Стикове (Thumbsticks):</b> Ляв = движение, Десен = завъртане.</li>
+          <li><b>Hand Tracking:</b> Остави контролерите и щипни (палец + показалец) за клик/хващане!</li>
+        </ul>
+      </div>
+
+      <div class="panel">
+        <strong>🎮 Режими в 3D менюто (вътре във VR)</strong>
+        <ul class="cap-list">
+          <li><b>Target Blitz:</b> 45-сек аркадна стрелба с комбо, частици и вибрация (Haptics).</li>
+          <li><b>Physics Hoop:</b> Хвани светещ куб и го хвърли през летящия обръч.</li>
+          <li><b>XR Sandbox:</b> Свободна зона за тест на Passthrough, гравитация и стави на ръцете.</li>
+        </ul>
+        <div id="desktop-hint">
+          💻 <b>На компютър:</b> Дръж десен бутон на мишката за оглеждане, кликни с ляв бутон за стрелба или натискане на 3D панелите.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+    // =========================================================================
+    // 1. Web Audio API - Синтезирани звуци без външни файлове
+    // =========================================================================
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+      ensure() {
+        if (!this.enabled) return null;
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      }
+      tone(freqStart, freqEnd, duration = 0.14, type = 'sine', gainVal = 0.14) {
+        const ctx = this.ensure();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freqStart, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+      shoot() { this.tone(680, 170, 0.11, 'sawtooth', 0.08); }
+      hit(combo = 1) {
+        const base = 420 + Math.min(combo, 10) * 55;
+        this.tone(base, base * 1.6, 0.16, 'triangle', 0.14);
+      }
+      grab() { this.tone(240, 390, 0.08, 'sine', 0.10); }
+      score() {
+        this.tone(523.25, 783.99, 0.18, 'triangle', 0.16);
+        setTimeout(() => this.tone(783.99, 1046.5, 0.22, 'sine', 0.15), 90);
+      }
+      click() { this.tone(740, 920, 0.06, 'sine', 0.09); }
+    }
+    const sfx = new SoundFX();
+
+    // =========================================================================
+    // 2. Основна Three.js сцена, камера и WebXR рендерер
+    // =========================================================================
+    const container = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    const VR_BG = new THREE.Color(0x070b18);
+    scene.background = VR_BG;
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 100);
+
+    const playerRig = new THREE.Group();
+    playerRig.position.set(0, 0, 0);
+    scene.add(playerRig);
+    camera.position.set(0, 1.6, 0);
+    playerRig.add(camera);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType('local-floor');
+    container.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e1b4b, 1.4);
+    scene.add(hemiLight);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
+    dirLight.position.set(3, 6, 4);
+    scene.add(dirLight);
+
+    const vrEnvironment = new THREE.Group();
+    scene.add(vrEnvironment);
+
+    const floorMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(14, 48),
+      new THREE.MeshStandardMaterial({
+        color: 0x0b1228,
+        roughness: 0.75,
+        metalness: 0.2
+      })
+    );
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = 0;
+    vrEnvironment.add(floorMesh);
+
+    const gridHelper = new THREE.GridHelper(24, 24, 0x38bdf8, 0x1e293b);
+    gridHelper.position.y = 0.005;
+    vrEnvironment.add(gridHelper);
+
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      const r = 8.5;
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.12, 4.5, 12),
+        new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          emissive: i % 2 === 0 ? 0x0ea5e9 : 0x7c3aed,
+          emissiveIntensity: 0.65
+        })
+      );
+      pillar.position.set(Math.cos(angle) * r, 2.25, Math.sin(angle) * r);
+      vrEnvironment.add(pillar);
+    }
+
+    // =========================================================================
+    // 3. Състояние на играта и WebXR телеметрия
+    // =========================================================================
+    const state = {
+      mode: 'arcade',
+      sessionMode: 'desktop',
+      score: 0,
+      bestScore: 0,
+      combo: 0,
+      timeLeft: 45,
+      roundActive: true,
+      lastEvent: 'Готов за тест',
+      fps: 0,
+      frameCounter: 0,
+      fpsTimer: 0,
+      handsDetected: { left: false, right: false },
+      pinching: { left: false, right: false },
+      controllerInfo: { left: 'Няма', right: 'Няма' }
+    };
+
+    function logEvent(msg) {
+      state.lastEvent = msg;
+    }
+
+    // =========================================================================
+    // 4. Интерактивни 3D панели (UI вътре във VR и телеметрия)
+    // =========================================================================
+    function createCanvasPanel(widthMeters, heightMeters, pxW, pxH) {
+      const canvas = document.createElement('canvas');
+      canvas.width = pxW;
+      canvas.height = pxH;
+      const ctx = canvas.getContext('2d');
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(widthMeters, heightMeters),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })
+      );
+      return { canvas, ctx, tex, mesh };
+    }
+
+    const menuPanel = createCanvasPanel(1.15, 0.92, 760, 610);
+    menuPanel.mesh.position.set(-1.35, 1.32, -1.55);
+    menuPanel.mesh.rotation.y = 0.48;
+    scene.add(menuPanel.mesh);
+
+    const menuButtons = [
+      { id: 'mode-arcade', label: '🎯 Target Blitz (Стрелба)', x: 36, y: 155, w: 332, h: 74 },
+      { id: 'mode-hoop', label: '🏀 Physics Hoop (Хвърляне)', x: 392, y: 155, w: 332, h: 74 },
+      { id: 'mode-sandbox', label: '🧪 XR Lab / Sandbox', x: 36, y: 245, w: 332, h: 74 },
+      { id: 'act-spawn', label: '📦 Добави физичен куб', x: 392, y: 245, w: 332, h: 74 },
+      { id: 'act-restart', label: '🔄 Нова игра / Рестарт', x: 36, y: 340, w: 332, h: 74 },
+      { id: 'act-sound', label: '🔊 Звук: ВКЛ', x: 392, y: 340, w: 332, h: 74 },
+      { id: 'act-center', label: '🏠 Центрирай позиция', x: 36, y: 435, w: 688, h: 70 }
+    ];
+    let hoveredButtonId = null;
+
+    function drawMenuPanel() {
+      const { ctx, canvas, tex } = menuPanel;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = 'rgba(10, 17, 36, 0.92)';
+      roundRect(ctx, 0, 0, canvas.width, canvas.height, 28, true, false);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+      ctx.lineWidth = 4;
+      roundRect(ctx, 2, 2, canvas.width - 4, canvas.height - 4, 28, false, true);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 34px Segoe UI, sans-serif';
+      ctx.fillText('🎮 Quest 3 Контролен Панел', 36, 56);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 26px Segoe UI, sans-serif';
+      const timerTxt = state.mode === 'arcade' ? ` | ⏱️ ${Math.ceil(state.timeLeft)}с` : '';
+      ctx.fillText(`Точки: ${state.score}  |  Рекорд: ${state.bestScore}  |  Комбо: x${Math.max(1, state.combo)}${timerTxt}`, 36, 108);
+
+      menuButtons.forEach((b) => {
+        if (b.id === 'act-sound') b.label = sfx.enabled ? '🔊 Звук: ВКЛ' : '🔇 Звук: ИЗКЛ';
+        const isActive =
+          (b.id === 'mode-arcade' && state.mode === 'arcade') ||
+          (b.id === 'mode-hoop' && state.mode === 'hoop') ||
+          (b.id === 'mode-sandbox' && state.mode === 'sandbox');
+        const isHover = hoveredButtonId === b.id;
+
+        ctx.fillStyle = isActive
+          ? '#2563eb'
+          : isHover
+          ? 'rgba(56, 189, 248, 0.32)'
+          : 'rgba(30, 41, 59, 0.9)';
+        roundRect(ctx, b.x, b.y, b.w, b.h, 16, true, false);
+
+        ctx.strokeStyle = isHover ? '#38bdf8' : isActive ? '#93c5fd' : 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = isHover ? 4 : 2;
+        roundRect(ctx, b.x, b.y, b.w, b.h, 16, false, true);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 23px Segoe UI, sans-serif';
+        ctx.fillText(b.label, b.x + 20, b.y + 45);
+      });
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '20px Segoe UI, sans-serif';
+      ctx.fillText('Насочи лъча и натисни Trigger (или щипни с ръка), за да избереш.', 36, 566);
+
+      tex.needsUpdate = true;
+    }
+
+    const telemetryPanel = createCanvasPanel(1.12, 0.92, 740, 610);
+    telemetryPanel.mesh.position.set(1.35, 1.32, -1.55);
+    telemetryPanel.mesh.rotation.y = -0.48;
+    scene.add(telemetryPanel.mesh);
+
+    function drawTelemetryPanel() {
+      const { ctx, canvas, tex } = telemetryPanel;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = 'rgba(10, 17, 36, 0.92)';
+      roundRect(ctx, 0, 0, canvas.width, canvas.height, 28, true, false);
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.65)';
+      ctx.lineWidth = 4;
+      roundRect(ctx, 2, 2, canvas.width - 4, canvas.height - 4, 28, false, true);
+
+      ctx.fillStyle = '#c084fc';
+      ctx.font = 'bold 34px Segoe UI, sans-serif';
+      ctx.fillText('📡 WebXR Телеметрия на живо', 36, 56);
+
+      const lines = [
+        `Сесия: ${state.sessionMode}   |   FPS: ${state.fps}`,
+        `Режим игра: ${state.mode.toUpperCase()}`,
+        `Ляв контролер: ${state.controllerInfo.left}`,
+        `Десен контролер: ${state.controllerInfo.right}`,
+        `Hand Tracking: L=${state.handsDetected.left ? 'ДА' : 'НЕ'} (${state.pinching.left ? 'PINCH' : 'отворена'}) | R=${state.handsDetected.right ? 'ДА' : 'НЕ'} (${state.pinching.right ? 'PINCH' : 'отворена'})`,
+        `Последно събитие: ${state.lastEvent}`,
+        '',
+        'Какво демонстрира този файл:',
+        '• immersive-vr + immersive-ar (Quest 3 Passthrough)',
+        '• XRInputSource Gamepad (Trigger, Grip, Thumbsticks)',
+        '• Haptic Actuator вибрация при удар/хващане',
+        '• WebXR Hand Tracking (25 стави + Pinch жест)',
+        '• 3D Raycasting UI меню + физика с инерция'
+      ];
+
+      ctx.font = '22px Segoe UI, sans-serif';
+      lines.forEach((line, idx) => {
+        ctx.fillStyle = idx < 6 ? '#e2e8f0' : idx === 7 ? '#38bdf8' : '#94a3b8';
+        ctx.fillText(line, 36, 114 + idx * 36);
+      });
+
+      tex.needsUpdate = true;
+    }
+
+    function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      if (fill) ctx.fill();
+      if (stroke) ctx.stroke();
+    }
+
+    // =========================================================================
+    // 5. Игрални обекти: Мишени, Снаряди, Частици, Физични кубчета и Обръч
+    // =========================================================================
+    const targets = [];
+    const projectiles = [];
+    const particles = [];
+    const physicsObjects = [];
+
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.52, 0.85, 24),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 })
+    );
+    pedestal.position.set(0, 0.425, -0.78);
+    scene.add(pedestal);
+
+    const hoopGroup = new THREE.Group();
+    const hoopRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.48, 0.045, 16, 48),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 1.2
+      })
+    );
+    hoopGroup.add(hoopRing);
+    hoopGroup.position.set(0, 1.75, -3.1);
+    scene.add(hoopGroup);
+
+    function spawnTarget(isBonus = false) {
+      const radius = isBonus ? 0.19 : 0.26;
+      const geo = isBonus
+        ? new THREE.OctahedronGeometry(radius, 0)
+        : new THREE.IcosahedronGeometry(radius, 1);
+      const color = isBonus ? 0xfbbf24 : Math.random() > 0.5 ? 0x38bdf8 : 0xec4899;
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.45,
+        roughness: 0.25,
+        metalness: 0.4
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      const angle = (Math.random() - 0.5) * 1.65;
+      const dist = 2.6 + Math.random() * 2.8;
+      mesh.position.set(
+        Math.sin(angle) * dist,
+        1.0 + Math.random() * 1.45,
+        -Math.cos(angle) * dist
+      );
+      mesh.userData = {
+        isTarget: true,
+        isBonus,
+        basePos: mesh.position.clone(),
+        phase: Math.random() * Math.PI * 2,
+        speed: isBonus ? 2.2 : 1.0 + Math.random() * 0.8
+      };
+      scene.add(mesh);
+      targets.push(mesh);
+    }
+
+    function spawnPhysicsCube(pos = null) {
+      const colors = [0x38bdf8, 0xa855f7, 0x34d399, 0xfbbf24, 0xf472b6];
+      const col = colors[Math.floor(Math.random() * colors.length)];
+      const isSphere = Math.random() > 0.5;
+      const geo = isSphere
+        ? new THREE.SphereGeometry(0.11, 20, 20)
+        : new THREE.BoxGeometry(0.18, 0.18, 0.18);
+      const mesh = new THREE.Mesh(
+        geo,
+        new THREE.MeshStandardMaterial({
+          color: col,
+          emissive: col,
+          emissiveIntensity: 0.25,
+          roughness: 0.3,
+          metalness: 0.25
+        })
+      );
+      if (pos) {
+        mesh.position.copy(pos);
+      } else {
+        mesh.position.set(
+          (Math.random() - 0.5) * 0.4,
+          1.05 + Math.random() * 0.2,
+          -0.78 + (Math.random() - 0.5) * 0.25
+        );
+      }
+      mesh.userData = {
+        isGrabbable: true,
+        velocity: new THREE.Vector3(),
+        grabbedBy: null,
+        scoredCooldown: 0
+      };
+      scene.add(mesh);
+      physicsObjects.push(mesh);
+      if (physicsObjects.length > 12) {
+        const old = physicsObjects.shift();
+        if (!old.userData.grabbedBy) scene.remove(old);
+      }
+    }
+
+    function spawnBurst(pos, color, count = 16) {
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(
+          new THREE.BoxGeometry(0.04, 0.04, 0.04),
+          new THREE.MeshBasicMaterial({ color })
+        );
+        p.position.copy(pos);
+        p.userData = {
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * 3.8,
+            Math.random() * 2.8,
+            (Math.random() - 0.5) * 3.8
+          ),
+          life: 0.55 + Math.random() * 0.3
+        };
+        scene.add(p);
+        particles.push(p);
+      }
+    }
+
+    function clearTargets() {
+      while (targets.length) scene.remove(targets.pop());
+    }
+
+    function setupMode(mode) {
+      state.mode = mode;
+      state.combo = 0;
+      clearTargets();
+
+      if (mode === 'arcade') {
+        state.score = 0;
+        state.timeLeft = 45;
+        state.roundActive = true;
+        hoopGroup.visible = false;
+        pedestal.visible = false;
+        for (let i = 0; i < 6; i++) spawnTarget(i === 0);
+        logEvent('Режим: Target Blitz');
+      } else if (mode === 'hoop') {
+        state.score = 0;
+        state.roundActive = true;
+        hoopGroup.visible = true;
+        pedestal.visible = true;
+        if (physicsObjects.length < 3) {
+          for (let i = 0; i < 4; i++) spawnPhysicsCube();
+        }
+        logEvent('Режим: Physics Hoop');
+      } else {
+        state.roundActive = true;
+        hoopGroup.visible = true;
+        pedestal.visible = true;
+        spawnTarget(false);
+        spawnTarget(true);
+        if (physicsObjects.length < 3) {
+          for (let i = 0; i < 4; i++) spawnPhysicsCube();
+        }
+        logEvent('Режим: XR Lab / Sandbox');
+      }
+      drawMenuPanel();
+    }
+
+    // =========================================================================
+    // 6. Контролери, Hand Tracking, Raycasting, Haptics и Хващане (Grab/Throw)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const tempMatrix = new THREE.Matrix4();
+    const handsState = [];
+
+    function pulseHaptic(inputSource, intensity = 0.7, durationMs = 60) {
+      try {
+        const actuators = inputSource?.gamepad?.hapticActuators;
+        if (actuators && actuators.length > 0) {
+          actuators[0].pulse(intensity, durationMs);
+        }
+      } catch (_) {}
+    }
+
+    function createHandSlot(index) {
+      const controller = renderer.xr.getController(index);
+      const grip = renderer.xr.getControllerGrip(index);
+      const hand = renderer.xr.getHand(index);
+      playerRig.add(controller, grip, hand);
+
+      const beamGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 0, -5)
+      ]);
+      const beamMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 });
+      const beam = new THREE.Line(beamGeo, beamMat);
+      controller.add(beam);
+
+      const reticle = new THREE.Mesh(
+        new THREE.SphereGeometry(0.015, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+      );
+      reticle.visible = false;
+      scene.add(reticle);
+
+      const gripMesh = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.024, 0.11, 12),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 })
+      );
+      body.rotation.x = Math.PI / 3;
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.036, 0.006, 8, 24),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.7 })
+      );
+      ring.position.set(0, 0.02, -0.035);
+      ring.rotation.x = Math.PI / 2.2;
+      gripMesh.add(body, ring);
+      grip.add(gripMesh);
+
+      const jointMeshes = new Map();
+      const jointGeo = new THREE.SphereGeometry(0.009, 8, 8);
+      const jointMat = new THREE.MeshStandardMaterial({
+        color: 0x34d399,
+        emissive: 0x059669,
+        emissiveIntensity: 0.6
+      });
+
+      const slot = {
+        index,
+        controller,
+        grip,
+        hand,
+        beam,
+        reticle,
+        jointMeshes,
+        jointGeo,
+        jointMat,
+        inputSource: null,
+        handedness: index === 0 ? 'left' : 'right',
+        grabbedObj: null,
+        lastPos: new THREE.Vector3(),
+        velocity: new THREE.Vector3(),
+        wasPinching: false
+      };
+
+      controller.addEventListener('connected', (ev) => {
+        slot.inputSource = ev.data;
+        slot.handedness = ev.data.handedness || slot.handedness;
+        state.controllerInfo[slot.handedness] = ev.data.hand ? 'Hand Tracking' : 'Touch Plus';
+        logEvent(`Свързан: ${slot.handedness} (${state.controllerInfo[slot.handedness]})`);
+      });
+
+      controller.addEventListener('disconnected', () => {
+        state.controllerInfo[slot.handedness] = 'Изключен';
+        slot.inputSource = null;
+        if (slot.grabbedObj) releaseGrab(slot);
+      });
+
+      controller.addEventListener('selectstart', () => {
+        handleSelectAction(slot);
+      });
+
+      controller.addEventListener('squeezestart', () => {
+        handleGrabStart(slot);
+      });
+      controller.addEventListener('squeezeend', () => {
+        releaseGrab(slot);
+      });
+
+      hand.addEventListener('connected', () => {
+        state.handsDetected[slot.handedness] = true;
+      });
+      hand.addEventListener('disconnected', () => {
+        state.handsDetected[slot.handedness] = false;
+      });
+
+      handsState.push(slot);
+      return slot;
+    }
+
+    createHandSlot(0);
+    createHandSlot(1);
+
+    function getRayFromController(controller) {
+      tempMatrix.identity().extractRotation(controller.matrixWorld);
+      const origin = new THREE.Vector3().setFromMatrixPosition(controller.matrixWorld);
+      const direction = new THREE.Vector3(0, 0, -1).applyMatrix4(tempMatrix).normalize();
+      return { origin, direction };
+    }
+
+    function executeMenuButton(btnId) {
+      sfx.click();
+      if (btnId === 'mode-arcade') setupMode('arcade');
+      else if (btnId === 'mode-hoop') setupMode('hoop');
+      else if (btnId === 'mode-sandbox') setupMode('sandbox');
+      else if (btnId === 'act-spawn') {
+        spawnPhysicsCube();
+        logEvent('Добавен физичен куб');
+      } else if (btnId === 'act-restart') {
+        setupMode(state.mode);
+      } else if (btnId === 'act-sound') {
+        sfx.enabled = !sfx.enabled;
+        drawMenuPanel();
+      } else if (btnId === 'act-center') {
+        playerRig.position.set(0, 0, 0);
+        playerRig.rotation.set(0, 0, 0);
+        logEvent('Позицията е центрирана');
+      }
+    }
+
+    function findButtonAtUV(uv) {
+      const px = uv.x * menuPanel.canvas.width;
+      const py = (1 - uv.y) * menuPanel.canvas.height;
+      return menuButtons.find((b) => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
+    }
+
+    function shootRayAction(origin, direction, slot = null) {
+      raycaster.set(origin, direction);
+      const menuHits = raycaster.intersectObject(menuPanel.mesh);
+      if (menuHits.length > 0) {
+        const btn = findButtonAtUV(menuHits[0].uv);
+        if (btn) {
+          if (slot) pulseHaptic(slot.inputSource, 0.45, 35);
+          executeMenuButton(btn.id);
+          return;
+        }
+      }
+
+      sfx.shoot();
+      const bolt = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      bolt.position.copy(origin).addScaledVector(direction, 0.12);
+      bolt.userData = { vel: direction.clone().multiplyScalar(20), life: 0.7 };
+      scene.add(bolt);
+      projectiles.push(bolt);
+
+      const targetHits = raycaster.intersectObjects(targets, false);
+      if (targetHits.length > 0) {
+        const hitMesh = targetHits[0].object;
+        hitTarget(hitMesh, slot);
+      } else {
+        state.combo = 0;
+        if (slot) pulseHaptic(slot.inputSource, 0.25, 25);
+      }
+    }
+
+    function hitTarget(mesh, slot = null) {
+      if (!state.roundActive && state.mode === 'arcade') return;
+      const idx = targets.indexOf(mesh);
+      if (idx === -1) return;
+
+      const isBonus = mesh.userData.isBonus;
+      state.combo += 1;
+      const pts = (isBonus ? 25 : 10) * Math.min(state.combo, 5);
+      state.score += pts;
+      if (state.score > state.bestScore) state.bestScore = state.score;
+
+      spawnBurst(mesh.position, mesh.material.color.getHex(), 18);
+      sfx.hit(state.combo);
+      if (slot) pulseHaptic(slot.inputSource, 0.85, 70);
+      logEvent(`Попадение! +${pts} (x${Math.min(state.combo, 5)})`);
+
+      scene.remove(mesh);
+      targets.splice(idx, 1);
+      if (state.mode === 'arcade' || state.mode === 'sandbox') {
+        spawnTarget(Math.random() < 0.22);
+      }
+      drawMenuPanel();
+    }
+
+    function handleSelectAction(slot) {
+      const { origin, direction } = getRayFromController(slot.controller);
+      shootRayAction(origin, direction, slot);
+    }
+
+    function handleGrabStart(slot, customOrigin = null) {
+      if (slot.grabbedObj) return;
+      const handPos = customOrigin || new THREE.Vector3().setFromMatrixPosition(slot.controller.matrixWorld);
+
+      let best = null;
+      let bestDist = 0.35;
+      for (const obj of physicsObjects) {
+        if (obj.userData.grabbedBy) continue;
+        const d = obj.position.distanceTo(handPos);
+        if (d < bestDist) {
+          bestDist = d;
+          best = obj;
+        }
+      }
+
+      if (!best && !customOrigin) {
+        const { origin, direction } = getRayFromController(slot.controller);
+        raycaster.set(origin, direction);
+        const hits = raycaster.intersectObjects(physicsObjects, false);
+        if (hits.length > 0 && !hits[0].object.userData.grabbedBy) {
+          best = hits[0].object;
+        }
+      }
+
+      if (best) {
+        slot.grabbedObj = best;
+        best.userData.grabbedBy = slot;
+        best.userData.velocity.set(0, 0, 0);
+        sfx.grab();
+        pulseHaptic(slot.inputSource, 0.6, 50);
+        logEvent(`Хванат обект (${slot.handedness})`);
+      }
+    }
+
+    function releaseGrab(slot) {
+      const obj = slot.grabbedObj;
+      if (!obj) return;
+      obj.userData.grabbedBy = null;
+      obj.userData.velocity.copy(slot.velocity).multiplyScalar(1.35);
+      slot.grabbedObj = null;
+      logEvent(`Хвърлен (${slot.velocity.length().toFixed(1)} m/s)`);
+    }
+
+    // =========================================================================
+    // 7. Desktop тест контроли (за проба на компютър без шлем)
+    // =========================================================================
+    let isDragging = false;
+    let yaw = 0;
+    let pitch = 0;
+
+    renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (renderer.xr.isPresenting) return;
+      sfx.ensure();
+      if (e.button === 2 || e.button === 1) {
+        isDragging = true;
+      } else if (e.button === 0) {
+        const origin = new THREE.Vector3();
+        const dir = new THREE.Vector3();
+        camera.getWorldPosition(origin);
+        camera.getWorldDirection(dir);
+        shootRayAction(origin, dir, null);
+      }
+    });
+    window.addEventListener('pointerup', () => { isDragging = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging || renderer.xr.isPresenting) return;
+      yaw -= e.movementX * 0.003;
+      pitch = Math.max(-1.1, Math.min(1.1, pitch - e.movementY * 0.003));
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = yaw;
+      camera.rotation.x = pitch;
+    });
+
+    document.getElementById('btn-reset-desktop').onclick = () => setupMode(state.mode);
+
+    // =========================================================================
+    // 8. Стартиране на VR (immersive-vr) и Passthrough (immersive-ar)
+    // =========================================================================
+    const btnVR = document.getElementById('btn-vr');
+    const btnAR = document.getElementById('btn-ar');
+    const statusText = document.getElementById('status-text');
+    const bCtx = document.getElementById('b-ctx');
+    const bVR = document.getElementById('b-vr');
+    const bAR = document.getElementById('b-ar');
+    const overlay = document.getElementById('overlay');
+    const crosshair = document.getElementById('crosshair');
+
+    async function checkWebXR() {
+      const secure = window.isSecureContext;
+      bCtx.textContent = secure ? 'HTTPS / Secure: ДА' : 'Context: Несигурен (нужен HTTPS)';
+      bCtx.className = 'badge ' + (secure ? 'ok' : 'warn');
+
+      if (!navigator.xr) {
+        statusText.textContent = 'WebXR API не е налично в този браузър. Отвори през Meta Quest Browser (HTTPS). Можеш да тестваш в Desktop режим.';
+        bVR.textContent = 'VR: Не е наличен';
+        bAR.textContent = 'AR: Не е наличен';
+        return;
+      }
+
+      const vrOk = await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
+      const arOk = await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
+
+      btnVR.disabled = !vrOk;
+      btnAR.disabled = !arOk;
+
+      bVR.textContent = vrOk ? 'VR: Поддържа се' : 'VR: Не се поддържа';
+      bVR.className = 'badge ' + (vrOk ? 'ok' : 'warn');
+      bAR.textContent = arOk ? 'Passthrough AR: Поддържа се' : 'Passthrough AR: Не се поддържа';
+      bAR.className = 'badge ' + (arOk ? 'ok' : 'warn');
+
+      if (vrOk || arOk) {
+        statusText.textContent = 'WebXR е готов! Избери VR или Mixed Reality (Passthrough) за Meta Quest 3.';
+      } else {
+        statusText.textContent = 'Няма активен XR шлем. Работи в Desktop режим за предварителен преглед.';
+      }
+    }
+
+    async function startXR(mode) {
+      try {
+        sfx.ensure();
+        const session = await navigator.xr.requestSession(mode, {
+          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+        });
+
+        state.sessionMode = mode;
+        const isAR = mode === 'immersive-ar';
+        scene.background = isAR ? null : VR_BG;
+        renderer.setClearAlpha(isAR ? 0 : 1);
+        vrEnvironment.visible = !isAR;
+
+        overlay.style.display = 'none';
+        crosshair.style.display = 'none';
+        camera.position.set(0, 0, 0);
+        camera.rotation.set(0, 0, 0);
+
+        session.addEventListener('end', () => {
+          state.sessionMode = 'desktop';
+          scene.background = VR_BG;
+          renderer.setClearAlpha(1);
+          vrEnvironment.visible = true;
+          overlay.style.display = 'flex';
+          crosshair.style.display = 'block';
+          camera.position.set(0, 1.6, 0);
+          logEvent('Изход от XR сесия');
+        });
+
+        await renderer.xr.setSession(session);
+        logEvent(`Стартирана сесия: ${mode}`);
+      } catch (err) {
+        statusText.textContent = 'Грешка при стартиране на WebXR: ' + err.message;
+      }
+    }
+
+    btnVR.onclick = () => startXR('immersive-vr');
+    btnAR.onclick = () => startXR('immersive-ar');
+
+    // =========================================================================
+    // 9. Главен цикъл (90Hz / 120Hz на Quest 3)
+    // =========================================================================
+    const clock = new THREE.Clock();
+    let telemetryTimer = 0;
+
+    function updateLocomotion(dt) {
+      if (!renderer.xr.isPresenting) return;
+      for (const slot of handsState) {
+        const gp = slot.inputSource?.gamepad;
+        if (!gp || !gp.axes || gp.axes.length < 4) continue;
+
+        const ax = gp.axes[2];
+        const ay = gp.axes[3];
+        if (Math.abs(ax) < 0.15 && Math.abs(ay) < 0.15) continue;
+
+        if (slot.handedness === 'left') {
+          const forward = new THREE.Vector3();
+          camera.getWorldDirection(forward);
+          forward.y = 0;
+          forward.normalize();
+          const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+          const speed = 2.4 * dt;
+          playerRig.position.addScaledVector(forward, -ay * speed);
+          playerRig.position.addScaledVector(right, ax * speed);
+        } else if (slot.handedness === 'right') {
+          playerRig.rotation.y -= ax * 1.8 * dt;
+        }
+      }
+    }
+
+    function updateHandsAndControllers(dt) {
+      hoveredButtonId = null;
+
+      for (const slot of handsState) {
+        const curPos = new THREE.Vector3().setFromMatrixPosition(slot.controller.matrixWorld);
+        if (dt > 0) {
+          slot.velocity.copy(curPos).sub(slot.lastPos).divideScalar(dt);
+        }
+        slot.lastPos.copy(curPos);
+
+        if (slot.grabbedObj) {
+          slot.grabbedObj.position.lerp(curPos, 0.45);
+        }
+
+        if (renderer.xr.isPresenting) {
+          const { origin, direction } = getRayFromController(slot.controller);
+          raycaster.set(origin, direction);
+          const hits = raycaster.intersectObjects([menuPanel.mesh, ...targets, ...physicsObjects], false);
+          if (hits.length > 0) {
+            slot.reticle.position.copy(hits[0].point);
+            slot.reticle.visible = true;
+            if (hits[0].object === menuPanel.mesh) {
+              const btn = findButtonAtUV(hits[0].uv);
+              if (btn) hoveredButtonId = btn.id;
+            }
+          } else {
+            slot.reticle.visible = false;
+          }
+        } else {
+          slot.reticle.visible = false;
+        }
+
+        const gp = slot.inputSource?.gamepad;
+        if (gp && !slot.inputSource.hand) {
+          const trig = gp.buttons[0]?.value?.toFixed(2) ?? '0';
+          const gripV = gp.buttons[1]?.value?.toFixed(2) ?? '0';
+          state.controllerInfo[slot.handedness] = `Trig:${trig} Grip:${gripV}`;
+        }
+
+        const joints = slot.hand.joints;
+        if (joints && Object.keys(joints).length > 0) {
+          let activeJoints = 0;
+          for (const [name, jointObj] of Object.entries(joints)) {
+            if (!jointObj.visible) continue;
+            activeJoints++;
+            let jm = slot.jointMeshes.get(name);
+            if (!jm) {
+              jm = new THREE.Mesh(slot.jointGeo, slot.jointMat);
+              scene.add(jm);
+              slot.jointMeshes.set(name, jm);
+            }
+            jm.visible = true;
+            jointObj.getWorldPosition(jm.position);
+          }
+
+          state.handsDetected[slot.handedness] = activeJoints > 0;
+          const indexTip = joints['index-finger-tip'];
+          const thumbTip = joints['thumb-tip'];
+          if (indexTip && thumbTip && indexTip.visible && thumbTip.visible) {
+            const p1 = new THREE.Vector3();
+            const p2 = new THREE.Vector3();
+            indexTip.getWorldPosition(p1);
+            thumbTip.getWorldPosition(p2);
+            const isPinching = p1.distanceTo(p2) < 0.028;
+            state.pinching[slot.handedness] = isPinching;
+
+            if (isPinching && !slot.wasPinching) {
+              handleGrabStart(slot, p1);
+              if (!slot.grabbedObj) handleSelectAction(slot);
+            } else if (!isPinching && slot.wasPinching) {
+              releaseGrab(slot);
+            }
+            slot.wasPinching = isPinching;
+          }
+        } else {
+          state.handsDetected[slot.handedness] = false;
+          state.pinching[slot.handedness] = false;
+          slot.jointMeshes.forEach((jm) => { jm.visible = false; });
+        }
+      }
+    }
+
+    function updateWorld(dt, elapsed) {
+      if (state.mode === 'arcade' && state.roundActive) {
+        state.timeLeft -= dt;
+        if (state.timeLeft <= 0) {
+          state.timeLeft = 0;
+          state.roundActive = false;
+          clearTargets();
+          logEvent(`Край на рунда! Резултат: ${state.score}`);
+          drawMenuPanel();
+        }
+      }
+
+      for (const t of targets) {
+        const u = t.userData;
+        t.rotation.x += dt * 1.1;
+        t.rotation.y += dt * 1.4;
+        t.position.y = u.basePos.y + Math.sin(elapsed * u.speed + u.phase) * 0.22;
+        if (u.isBonus) {
+          t.position.x = u.basePos.x + Math.cos(elapsed * 1.8 + u.phase) * 0.55;
+        }
+      }
+
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const b = projectiles[i];
+        b.position.addScaledVector(b.userData.vel, dt);
+        b.userData.life -= dt;
+        if (b.userData.life <= 0) {
+          scene.remove(b);
+          projectiles.splice(i, 1);
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.userData.vel.y -= 5.0 * dt;
+        p.position.addScaledVector(p.userData.vel, dt);
+        p.userData.life -= dt;
+        p.scale.setScalar(Math.max(0.01, p.userData.life * 1.5));
+        if (p.userData.life <= 0) {
+          scene.remove(p);
+          particles.splice(i, 1);
+        }
+      }
+
+      if (hoopGroup.visible) {
+        hoopGroup.position.x = Math.sin(elapsed * 0.75) * 0.9;
+      }
+
+      for (const obj of physicsObjects) {
+        const u = obj.userData;
+        if (u.scoredCooldown > 0) u.scoredCooldown -= dt;
+        if (u.grabbedBy) continue;
+
+        u.velocity.y -= 9.8 * dt;
+        obj.position.addScaledVector(u.velocity, dt);
+        obj.rotation.x += u.velocity.z * dt;
+        obj.rotation.z -= u.velocity.x * dt;
+
+        const minY = 0.09;
+        if (obj.position.y < minY) {
+          obj.position.y = minY;
+          u.velocity.y = -u.velocity.y * 0.52;
+          u.velocity.x *= 0.85;
+          u.velocity.z *= 0.85;
+          if (Math.abs(u.velocity.y) < 0.25) u.velocity.y = 0;
+        }
+
+        if (hoopGroup.visible && u.scoredCooldown <= 0) {
+          const distToHoop = obj.position.distanceTo(hoopGroup.position);
+          if (distToHoop < 0.42) {
+            u.scoredCooldown = 1.5;
+            state.score += 50;
+            if (state.score > state.bestScore) state.bestScore = state.score;
+            spawnBurst(hoopGroup.position, 0x34d399, 26);
+            sfx.score();
+            logEvent('КОШ! +50 точки!');
+            drawMenuPanel();
+          }
+        }
+      }
+    }
+
+    renderer.setAnimationLoop(() => {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      state.frameCounter++;
+      state.fpsTimer += dt;
+      if (state.fpsTimer >= 0.5) {
+        state.fps = Math.round(state.frameCounter / state.fpsTimer);
+        state.frameCounter = 0;
+        state.fpsTimer = 0;
+      }
+
+      updateLocomotion(dt);
+      updateHandsAndControllers(dt);
+      updateWorld(dt, elapsed);
+
+      telemetryTimer += dt;
+      if (telemetryTimer >= 0.15) {
+        telemetryTimer = 0;
+        drawMenuPanel();
+        drawTelemetryPanel();
+      }
+
+      renderer.render(scene, camera);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    setupMode('arcade');
+    drawMenuPanel();
+    drawTelemetryPanel();
+    checkWebXR();
+  </script>
+</body>
+</html>
